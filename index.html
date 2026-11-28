@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SIMS-MINES Payment Portal</title>
+<!-- SETUP: 1) paste your Firebase web config below  2) Firebase console > Authentication > enable Email/Password, add your 3-5 users
+     3) Firestore > create database, paste firestore.rules from the chat  4) Host with Firebase Hosting (firebase deploy) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<style>
+:root{--bg:#f3f5f7;--card:#fff;--bd:#d9dee4;--tx:#18222d;--mu:#617080;--ac:#0b5cab;--wn:#8a5300}
+*{box-sizing:border-box;margin:0}
+body{font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--tx)}
+header{display:flex;justify-content:space-between;align-items:center;padding:12px 20px;background:var(--card);border-bottom:1px solid var(--bd)}
+h1{font-size:16px;font-weight:650}
+.wrap{max-width:1150px;margin:0 auto;padding:16px}
+.bal{display:flex;gap:14px;align-items:center;flex-wrap:wrap;background:#0d3b66;color:#fff;border-radius:10px;padding:12px 16px;margin-bottom:14px}
+.bal b{font-size:24px;font-variant-numeric:tabular-nums}.bal .sp{flex:1}.bal input{width:120px}
+.tabs{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+.tab{border-radius:6px 6px 0 0}.tab.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:18px}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:12px}
+label{display:block;font-size:12px;color:var(--mu);margin-bottom:4px}
+input,select,button{font:inherit;color:inherit}
+input,select{width:100%;padding:8px 10px;border:1px solid var(--bd);border-radius:6px;background:#fff}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+input[readonly]{background:#eef1f4}
+button{padding:8px 14px;border-radius:6px;border:1px solid var(--bd);background:#fff;cursor:pointer}
+.pri{background:var(--ac);color:#fff;border-color:var(--ac)}
+.seg.on{background:#e3effb;border-color:var(--ac);color:var(--ac);font-weight:600}
+.segs{display:flex;gap:6px}.segs button{flex:1}
+.warn{background:#fff6e0;border:1px solid #efb73e;color:var(--wn);border-radius:8px;padding:10px 12px;margin:0 0 12px}
+.warn table{margin-top:6px}.warn td,.warn th{border-color:#f0d9a0;background:none}
+.drop{border:1.5px dashed var(--bd);border-radius:8px;padding:16px;text-align:center;cursor:pointer;color:var(--mu);margin-bottom:8px}
+.drop.over{background:#eef5fc;border-color:var(--ac)}
+.note{font-size:12px;color:var(--mu);margin-top:4px}
+#msg,#jmsg{margin-top:10px;font-weight:600}.er{color:#b3261e}.ok{color:#1a7f4b}
+.sc{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--bd);text-align:left;white-space:nowrap}
+th{background:#eef1f4;font-size:12px;color:var(--mu);font-weight:600}
+td input{padding:4px 6px;width:90px}td input.nm{width:300px}
+.hide{display:none!important}
+#login{max-width:340px;margin:12vh auto}
+#login input{margin-bottom:10px}
+pre{white-space:pre-wrap;font-size:11px;max-height:200px;overflow:auto;background:#eef1f4;padding:8px;border-radius:6px}
+</style></head><body>
+
+<div id="login" class="card hide"><h1 style="margin-bottom:12px">SIMS-MINES Portal — Sign in</h1>
+<form id="lf"><input id="em" type="email" placeholder="Email" required autocomplete="username"><input id="pw" type="password" placeholder="Password" required autocomplete="current-password"><button class="pri" style="width:100%">Sign in</button></form>
+<div id="lerr" class="er note"></div></div>
+
+<div id="app" class="hide">
+<header><h1>SIMS-MINES Payment Portal</h1><div><span id="who"></span> <button id="out">Sign out</button></div></header>
+<div class="wrap">
+<div class="bal"><div>Available balance<br><b id="bal">₹0</b></div><div class="sp"></div>
+<input id="depAmt" type="number" placeholder="Deposit ₹"><input id="depNote" placeholder="Note (optional)" style="width:170px"><button id="depBtn">Add deposit</button></div>
+
+<div class="tabs"><button class="tab on" data-p="p1">Payment entry</button><button class="tab" data-p="p2">Upload daily jobs</button><button class="tab" data-p="p3">Rate sheet</button><button class="tab" data-p="p4">Report &amp; Excel</button></div>
+
+<!-- ENTRY -->
+<div id="p1" class="card page">
+<div class="g">
+<div><label>Received date (job received for payment)</label><input id="rcv" type="date"></div>
+<div><label>Branch</label><select id="branch"><option value="">— select —</option><option>AHMEDABAD</option><option>GANDHIDHAM</option></select></div>
+<div><label>Job number (e.g. 5888)</label><input id="jobNum" inputmode="numeric" placeholder="digits only"></div>
+<div><label>Importer (auto)</label><input id="importer" readonly></div></div>
+<div class="note" id="jobInfo" style="margin:-4px 0 10px"></div>
+<select id="jobPick" class="hide" style="max-width:320px;margin-bottom:10px"></select>
+<div id="prev"></div>
+
+<label>Upload PDFs (max 2: application copy + payment receipt)</label>
+<div class="drop" id="drop">Click or drop PDFs here — type, number, dates &amp; amount are read automatically</div>
+<input id="fi" type="file" accept=".pdf" multiple class="hide">
+<div class="note" id="pst"></div>
+<details class="note"><summary>Show text read from PDFs</summary><pre id="raw"></pre></details>
+
+<div class="g" style="margin-top:14px">
+<div><label>Type</label><div class="segs"><button class="seg" data-t="SIMS">SIMS</button><button class="seg" data-t="MINES">MINES</button><button class="seg" data-t="PIMS">PIMS</button></div></div>
+<div><label>SIMS / MINES number</label><input id="num"></div>
+<div><label>Draft date (document created)</label><input id="draftDate" type="date"></div>
+<div><label>Payment date (paid)</label><input id="payDate" type="date"></div>
+<div><label>Payment amount ₹</label><input id="payAmt" type="number"></div>
+<div><label>Registration?</label><select id="regYes"><option>YES</option><option>NO</option></select></div>
+<div><label>Reg. amount ₹</label><input id="regAmt" type="number"></div></div>
+<div class="note" id="regHint"></div>
+<button class="pri" id="save" style="margin-top:12px">Save entry</button><div id="msg"></div></div>
+
+<!-- JOBS -->
+<div id="p2" class="card page hide"><p style="margin-bottom:10px">Upload the daily job Excel. Only column A (Importer) and column G (Job No) are saved. Re-uploading the same jobs is safe — they are overwritten, not duplicated.</p>
+<input id="jf" type="file" accept=".xlsx,.xls,.csv"><div id="jmsg"></div></div>
+
+<!-- RATES -->
+<div id="p3" class="card page hide"><p class="note" style="margin-bottom:8px">Registration charge per importer and branch. 0 = no registration for that branch. Changes save automatically.</p>
+<div class="sc"><table><thead><tr><th>Importer (match text)</th><th>Ahmedabad ₹</th><th>Gandhidham ₹</th><th></th></tr></thead><tbody id="rt"></tbody></table></div>
+<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><input id="rn" placeholder="New importer name" style="max-width:300px"><input id="ra" type="number" placeholder="Ahmedabad" style="width:110px"><input id="rg" type="number" placeholder="Gandhidham" style="width:110px"><button id="radd">Add</button><button id="rseed">Load default list</button></div></div>
+
+<!-- REPORT -->
+<div id="p4" class="card page hide"><div class="g" style="align-items:end"><div><label>From (payment date)</label><input id="from" type="date"></div><div><label>To</label><input id="to" type="date"></div><div><button class="pri" id="load">Show</button> <button id="xl">Download Excel</button></div></div>
+<div id="sum" class="note" style="margin-bottom:8px"></div><div class="sc"><table><thead><tr><th>Received</th><th>Branch</th><th>Job</th><th>Charge</th><th>Importer</th><th>Draft</th><th>Payment</th><th>Number</th><th>Deposit</th><th>Paid</th><th>Balance</th><th>Reg</th><th>Reg ₹</th><th>By</th><th></th></tr></thead><tbody id="rb"></tbody></table></div></div>
+</div></div>
+
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,collection,doc,getDocs,query,where,onSnapshot,setDoc,deleteDoc,writeBatch,runTransaction} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const firebaseConfig={apiKey:"PASTE_API_KEY",authDomain:"PASTE",projectId:"PASTE",appId:"PASTE"};
+
+const $=id=>document.getElementById(id);
+const BR={AMD:'AHMEDABAD',GIM:'GANDHIDHAM'},CHG={SIMS:'SIMS APPLICATION FEES',MINES:'NFMIMS APPLICATION FEES',PIMS:'PIMS APPLICATION FEES'},DEF={SIMS:773,MINES:515,PIMS:515};
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const dmy=i=>{if(!i)return'';const[y,m,d]=i.split('-');return`${d}.${m}.${y.slice(2)}`};
+const norm=s=>(s||'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim();
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const inr=n=>'₹'+(+n||0).toLocaleString('en-IN');
+const msg=(t,ok)=>{$('msg').textContent=t;$('msg').className=ok?'ok':'er'};
+const deb=(f,ms)=>{let t;return(...a)=>{clearTimeout(t);t=setTimeout(()=>f(...a),ms)}};
+const SEED=[['ALPHATONE MULTITRADE LIMITED',500,500],['ARBUDA PIPE',500,0],['ASTON PROCESSORS LIMITED',500,500],['BAHETI RECYCLING INDUSTRIES LIMITED',0,500],['CHANDANPANI',500,750],['CHANDRESH CABLES LTD',500,0],['CHANDRESH COOPPER PRIVATE LIMITED',500,0],['D.K ENTERPRISE',500,0],['ELITE MULTI METAL',500,0],['GUJARAT VICTORY',500,500],['JAGDISH UDHYOG',500,0],['JAI GOGA EXTRUSION LLP',0,500],['KAD & CO',500,750],['KESAR CRAFT PACKAGING PRIVATE LIMITED',500,750],['M P STEEL (INDIA) PRIVATE LIMITED',500,0],['MARUTI METAL INDUSTRIES',500,0],['MELTING SOLUTION AND CARBONS',500,750],['MIDAS INTERNATIONAL',500,0],['PACIFIC INDIA',500,500],['PRAYAN METALS',500,0],['RADHE METALS',500,0],['RAJPUTANA STAINLESS LIMITED',500,0],['RECLAIM METALS',500,0],['RESURGE ALLOYS LIMITED',500,0],['RUTVIK INTERNATIONAL PRIVATE LIMITED',0,0],['SACHCHIYAY',500,500],['SANGAM METALLOYS LLP',500,0],['SHREE DEV INDUSTRIES',500,0],['SHREE HANUMAN METAL COMPANY',500,0],['VENTANA SPECIALITY PRIVATE LIMITED',500,0],['VIBRANT WORLDWIDE PRIVATE LIMITED',500,0],['VIJAY HEATWELL CASTING PRIVATE LIMITED',500,0],['WORTHWELL PAPERS',500,0],['ZEALOT INC',500,0]];
+
+if(firebaseConfig.apiKey.startsWith('PASTE')){document.body.innerHTML='<div class="card" style="max-width:520px;margin:10vh auto"><h1>Firebase not configured</h1><p style="margin-top:8px">Open index.html and paste your Firebase web config into <code>firebaseConfig</code>.</p></div>';throw 0}
+const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
+pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+let me='',bal=0,cur=null,found=[],prevList=[],rates=[],files=[],type='',rows=[],started=false;
+
+/* ---------- auth ---------- */
+$('lf').onsubmit=async e=>{e.preventDefault();$('lerr').textContent='';try{await signInWithEmailAndPassword(auth,$('em').value,$('pw').value)}catch(x){$('lerr').textContent='Login failed ('+x.code+')'}};
+$('out').onclick=()=>signOut(auth);
+onAuthStateChanged(auth,u=>{$('login').classList.toggle('hide',!!u);$('app').classList.toggle('hide',!u);if(!u)return;me=(u.displayName||u.email.split('@')[0]).toUpperCase();$('who').textContent=me;if(!started){started=true;start()}});
+
+function start(){
+  onSnapshot(doc(db,'meta','balance'),s=>{bal=s.exists()?s.data().amount:0;$('bal').textContent=inr(bal)});
+  onSnapshot(collection(db,'rates'),s=>{rates=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.name.localeCompare(b.name));drawRates();calcReg()});
+  resetForm();const d=today();$('from').value=d.slice(0,8)+'01';$('to').value=d;
+}
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t===b));document.querySelectorAll('.page').forEach(p=>p.classList.toggle('hide',p.id!==b.dataset.p))});
+
+/* ---------- balance / deposit (transactional: safe with several users) ---------- */
+$('depBtn').onclick=async()=>{const a=+$('depAmt').value;if(!(a>0))return;
+  await runTransaction(db,async t=>{const r=doc(db,'meta','balance'),s=await t.get(r),b=(s.exists()?s.data().amount:0)+a;t.set(r,{amount:b});t.set(doc(collection(db,'deposits')),{date:today(),amount:a,note:$('depNote').value.trim(),createdBy:me,createdAt:Date.now(),balanceAfter:b})});
+  $('depAmt').value='';$('depNote').value=''};
+
+/* ---------- job lookup ---------- */
+async function lookup(){
+  const b=$('branch').value,n=parseInt($('jobNum').value,10);cur=null;found=[];$('prev').innerHTML='';$('jobPick').classList.add('hide');$('importer').value='';$('importer').readOnly=true;$('jobInfo').textContent='';
+  if(!b||!n)return;
+  const s=await getDocs(query(collection(db,'jobs'),where('branch','==',b),where('num','==',n)));
+  found=s.docs.map(d=>({...d.data(),jobKey:d.id})).sort((x,y)=>y.fy.localeCompare(x.fy));
+  if(!found.length){const c=b==='AHMEDABAD'?'AMD':'GIM';return setJob({branch:b,num:n,jobNo:c+'/'+n,jobKey:'MANUAL_'+c+'_'+n,importer:'',manual:1})}
+  if(found.length>1){$('jobPick').innerHTML=found.map((j,i)=>`<option value="${i}">${esc(j.jobNo)}</option>`).join('');$('jobPick').classList.remove('hide')}
+  setJob(found[0]);
+}
+function setJob(j){cur=j;$('importer').value=j.importer;$('importer').readOnly=!j.manual;
+  $('jobInfo').innerHTML=j.manual?'<span style="color:var(--wn)">Job not found in uploaded jobs — upload the daily file, or type the importer manually.</span>':'Job: <b>'+esc(j.jobNo)+'</b>';
+  calcReg();showPrev()}
+$('jobPick').onchange=e=>setJob(found[+e.target.value]);
+$('branch').onchange=lookup;$('jobNum').oninput=deb(lookup,350);$('importer').oninput=calcReg;
+
+async function showPrev(){
+  const s=await getDocs(query(collection(db,'entries'),where('jobKey','==',cur.jobKey)));
+  prevList=s.docs.map(d=>d.data()).sort((a,b)=>a.createdAt-b.createdAt);
+  if(!prevList.length){$('prev').innerHTML='';return}
+  const tot=prevList.reduce((a,p)=>a+p.payment,0);
+  $('prev').innerHTML=`<div class="warn"><b>⚠ Payment already made against this job — previously paid ${inr(tot)}</b><table><tr><th>Type</th><th>Number</th><th>Payment date</th><th>Amount</th><th>By</th></tr>${prevList.map(p=>`<tr><td>${p.type}</td><td>${esc(p.number)}</td><td>${dmy(p.paymentDate)}</td><td>${inr(p.payment)}</td><td>${esc(p.createdBy)}</td></tr>`).join('')}</table></div>`;
+}
+
+/* ---------- registration amount from rate sheet ---------- */
+function calcReg(){
+  const imp=norm($('importer').value),b=$('branch').value;if(!imp)return;
+  const r=rates.find(x=>{const n=norm(x.name);return n&&(imp.includes(n)||n.includes(imp))});let a,h;
+  if(r){a=+(b==='GANDHIDHAM'?r.gim:r.amd)||0;h='Registration charge from rate sheet ('+r.name+')'}
+  else{a=(b==='GANDHIDHAM'&&/KAD|MELTING|PACIFIC/.test(imp))?750:500;h='Importer not in rate sheet — default ₹'+a+' used. Add it in Rate sheet.'}
+  $('regYes').value=a>0?'YES':'NO';$('regAmt').value=a;$('regHint').textContent=h;
+}
+$('regYes').onchange=()=>{if($('regYes').value==='NO')$('regAmt').value=0};
+
+/* ---------- PDF reading ---------- */
+const DATE='([0-3]?\\d[-/.][01]?\\d[-/.]\\d{2,4}|\\d{4}[-/.]\\d{1,2}[-/.]\\d{1,2}|\\d{1,2}\\s+[A-Za-z]{3,9}\\s+\\d{4}|[A-Za-z]{3,9}\\s+\\d{1,2},?\\s+\\d{4})';
+const lab=(t,l)=>(t.match(new RegExp('(?:'+l+')[:\\s.\\-]*'+DATE,'i'))||[])[1];
+const PAYL='Payment\\s+Date(?:\\s+and\\s+Time)?|Transaction\\s+Date|Paid\\s+On',DRAFTL='Application\\s+Date|Date\\s+of\\s+Application|Draft\\s+Date|Created\\s+(?:On|Date)|Submitted\\s+On|SIMS\\s+Date|Date\\s+of\\s+Submission';
+function parseISO(raw){if(!raw)return null;const mo={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11},p=raw.split(/[-\/. ,]+/).filter(Boolean);if(p.length<3)return null;let d,m,y;
+  if(isNaN(p[0])){m=mo[p[0].toLowerCase().slice(0,3)];d=+p[1];y=+p[2]}else if(isNaN(p[1])){d=+p[0];m=mo[p[1].toLowerCase().slice(0,3)];y=+p[2]}
+  else{const a=+p[0],b=+p[1],c=+p[2];if(c>31){d=a;m=b-1;y=c}else if(a>31){y=a;m=b-1;d=c}else{d=a;m=b-1;y=c}}
+  if(isNaN(d)||m===undefined||isNaN(y))return null;if(y<100)y+=2000;return`${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`}
+async function pdfText(f){const p=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;let t='';for(let i=1;i<=p.numPages;i++){const c=await(await p.getPage(i)).getTextContent();t+=c.items.map(x=>x.str).join(' ')+'\n'}return t}
+function findAmt(t){for(const l of['Total\\s+Amount','Amount\\s+Paid','Payment\\s+Amount','Fee\\s+Amount','Amount']){const m=t.match(new RegExp('(?:'+l+')[^0-9]{0,25}([\\d,]+(?:\\.\\d{1,2})?)','i'));if(m){const v=parseFloat(m[1].replace(/,/g,''));if(v>=100&&v<=100000)return v}}}
+function setType(t){type=t;document.querySelectorAll('.seg').forEach(b=>b.classList.toggle('on',b.dataset.t===t));if(!$('payAmt').dataset.pdf)$('payAmt').value=DEF[t]}
+document.querySelectorAll('.seg').forEach(b=>b.onclick=()=>setType(b.dataset.t));
+
+async function readPdfs(){
+  $('pst').textContent='Reading PDFs…';let all='';const R={};
+  for(const f of files){let t='';try{t=await pdfText(f)}catch(e){}all+=`--- ${f.name} ---\n${t}\n`;
+    const n=t.match(/MOSSIMS\d{8,}|MIN\d{12,}|DPIIT-PPR-\d{4}-\d+/i);if(n&&!R.num)R.num=n[0].toUpperCase();
+    R.type=R.type||(/MINES\s+IMPORT\s+REGISTRATION/i.test(t)&&'MINES')||(/SIMS\s+Application\s+Summary/i.test(t)&&'SIMS')||(/PAPER\s+IMPORT\s+REGISTRATION/i.test(t)&&'PIMS')||undefined;
+    R.pay=R.pay||lab(t,PAYL);R.draft=R.draft||lab(t,DRAFTL);R.amt=R.amt||findAmt(t)}
+  if(R.num)R.type=R.num.startsWith('MOSSIMS')?'SIMS':R.num.startsWith('MIN')?'MINES':'PIMS';
+  $('raw').textContent=all;
+  if(R.amt){$('payAmt').dataset.pdf=1;$('payAmt').value=R.amt}
+  if(R.type)setType(R.type);if(R.num)$('num').value=R.num;
+  const pi=parseISO(R.pay),di=parseISO(R.draft);if(pi)$('payDate').value=pi;if(di)$('draftDate').value=di;
+  const ok=x=>x?'✓':'enter manually';
+  $('pst').textContent=`Type: ${ok(R.type)} | Number: ${ok(R.num)} | Draft date: ${ok(di)} | Payment date: ${ok(pi)} | Amount: ${ok(R.amt)}`;
+}
+function addFiles(l){const pdfs=Array.from(l).filter(f=>/\.pdf$/i.test(f.name));if(files.length+pdfs.length>2){alert('Maximum 2 PDFs. Save or clear first.');return}files.push(...pdfs);readPdfs()}
+$('drop').onclick=()=>$('fi').click();$('fi').onchange=e=>{addFiles(e.target.files);e.target.value=''};
+$('drop').ondragover=e=>{e.preventDefault();$('drop').classList.add('over')};$('drop').ondragleave=()=>$('drop').classList.remove('over');
+$('drop').ondrop=e=>{e.preventDefault();$('drop').classList.remove('over');addFiles(e.dataTransfer.files)};
+
+/* ---------- save entry ---------- */
+function resetForm(){const d=today();['jobNum','importer','num','payAmt','regAmt'].forEach(i=>$(i).value='');delete $('payAmt').dataset.pdf;
+  $('rcv').value=$('draftDate').value=$('payDate').value=d;$('branch').value='';files=[];type='';cur=null;prevList=[];
+  document.querySelectorAll('.seg').forEach(b=>b.classList.remove('on'));$('prev').innerHTML='';$('jobInfo').textContent='';$('pst').textContent='';$('raw').textContent='';$('regHint').textContent='';$('jobPick').classList.add('hide')}
+$('save').onclick=async()=>{
+  const imp=$('importer').value.trim(),num=$('num').value.trim().toUpperCase(),pay=+$('payAmt').value,dd=$('draftDate').value,pd=$('payDate').value;
+  if(!cur||!imp)return msg('Select branch and job number (importer must be filled).');
+  if(!type)return msg('Select type (SIMS / MINES / PIMS).');if(!num)return msg('SIMS/MINES number is missing.');if(!(pay>0))return msg('Payment amount is missing.');
+  if(!dd||!pd||!$('rcv').value)return msg('Received, draft and payment dates are required.');if(dd>pd)return msg('Draft date cannot be after payment date.');
+  const dup=await getDocs(query(collection(db,'entries'),where('number','==',num)));if(!dup.empty)return msg('⛔ Number '+num+' is already recorded — not saved.');
+  if(prevList.some(p=>p.type===type)&&!confirm('This job already has a '+type+' payment. Save another one?'))return;
+  if(pay>bal&&!confirm('Balance ('+inr(bal)+') is lower than this payment. Continue?'))return;
+  const regYes=$('regYes').value,e={receivedDate:$('rcv').value,branch:cur.branch,num:cur.num,jobNo:cur.jobNo,jobKey:cur.jobKey,type,chargeName:CHG[type],importer:imp,draftDate:dd,paymentDate:pd,number:num,payment:pay,regYes,regAmt:regYes==='YES'?+$('regAmt').value||0:0,createdBy:me,createdAt:Date.now()};
+  try{await runTransaction(db,async t=>{const r=doc(db,'meta','balance'),s=await t.get(r),b=(s.exists()?s.data().amount:0)-pay;t.set(r,{amount:b});t.set(doc(collection(db,'entries')),{...e,balanceAfter:b})});
+    resetForm();msg('Saved ✓ '+num,1)}catch(x){msg('Save failed: '+x.message)}};
+
+/* ---------- daily jobs upload (col A importer, col G job no) ---------- */
+$('jf').onchange=async e=>{const f=e.target.files[0];if(!f)return;const m=$('jmsg');m.className='';m.textContent='Reading…';
+  try{const wb=XLSX.read(await f.arrayBuffer(),{type:'array'}),data=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''});
+    const out=new Map();let skip=0;
+    for(const r of data){const imp=String(r[0]).replace(/\s+/g,' ').trim(),job=String(r[6]).replace(/\s+/g,'').toUpperCase(),p=job.split('/'),n=p[p.length-2];
+      if(!job||/^JOB/.test(job))continue;if(!BR[p[0]]||!/^\d+$/.test(n||'')){skip++;continue}
+      out.set(job.replace(/\//g,'_'),{importer:imp,jobNo:job,branch:BR[p[0]],num:+n,fy:p[p.length-1],uploadedAt:Date.now()})}
+    const ids=[...out.keys()];for(let i=0;i<ids.length;i+=400){const b=writeBatch(db);ids.slice(i,i+400).forEach(k=>b.set(doc(db,'jobs',k),out.get(k),{merge:true}));await b.commit();m.textContent=`Saving ${Math.min(i+400,ids.length)}/${ids.length}…`}
+    m.className='ok';m.textContent=`✓ ${ids.length} jobs saved from ${f.name}. Skipped rows: ${skip}.`}
+  catch(x){m.className='er';m.textContent='Upload failed: '+x.message}e.target.value=''};
+
+/* ---------- rate sheet ---------- */
+const rid=n=>norm(n).replace(/ /g,'_');
+function drawRates(){$('rt').innerHTML=rates.map(r=>`<tr><td><input class="nm" value="${esc(r.name)}" readonly></td><td><input type="number" data-id="${r.id}" data-k="amd" value="${r.amd}"></td><td><input type="number" data-id="${r.id}" data-k="gim" value="${r.gim}"></td><td><button data-del="${r.id}">✕</button></td></tr>`).join('')}
+$('rt').onchange=e=>{const i=e.target.dataset.id;if(i)setDoc(doc(db,'rates',i),{[e.target.dataset.k]:+e.target.value||0},{merge:true})};
+$('rt').onclick=e=>{const i=e.target.dataset.del;if(i&&confirm('Delete this importer rate?'))deleteDoc(doc(db,'rates',i))};
+$('radd').onclick=async()=>{const n=$('rn').value.trim();if(!n)return;await setDoc(doc(db,'rates',rid(n)),{name:n.toUpperCase(),amd:+$('ra').value||0,gim:+$('rg').value||0});$('rn').value=$('ra').value=$('rg').value=''};
+$('rseed').onclick=async()=>{if(!confirm('Load the default list from your old portal? Existing names are overwritten.'))return;const b=writeBatch(db);SEED.forEach(([n,a,g])=>b.set(doc(db,'rates',rid(n)),{name:n,amd:a,gim:g}));await b.commit()};
+
+/* ---------- report & Excel ---------- */
+async function loadReport(){
+  const f=$('from').value,t=$('to').value;
+  const[e,d]=await Promise.all([getDocs(query(collection(db,'entries'),where('paymentDate','>=',f),where('paymentDate','<=',t))),getDocs(query(collection(db,'deposits'),where('date','>=',f),where('date','<=',t)))]);
+  rows=[...e.docs.map(x=>({id:x.id,kind:'e',...x.data()})),...d.docs.map(x=>({id:x.id,kind:'d',...x.data()}))].sort((a,b)=>a.createdAt-b.createdAt);
+  let b=rows.length?rows[rows.length-1].balanceAfter:0;   // running balance rebuilt backwards (stays correct after deletions)
+  for(let i=rows.length-1;i>=0;i--){rows[i].bal=b;b+=rows[i].kind==='e'?rows[i].payment:-rows[i].amount}
+  const P=rows.filter(r=>r.kind==='e'),D=rows.filter(r=>r.kind==='d');
+  $('sum').textContent=`${P.length} payments = ${inr(P.reduce((a,r)=>a+r.payment,0))} | deposits ${inr(D.reduce((a,r)=>a+r.amount,0))}`;
+  $('rb').innerHTML=rows.map(r=>r.kind==='e'?`<tr><td>${dmy(r.receivedDate)}</td><td>${r.branch}</td><td>${r.num}</td><td>${r.chargeName}</td><td>${esc(r.importer)}</td><td>${dmy(r.draftDate)}</td><td>${dmy(r.paymentDate)}</td><td>${esc(r.number)}</td><td></td><td>${r.payment}</td><td>${r.bal}</td><td>${r.regYes}</td><td>${r.regAmt}</td><td>${esc(r.createdBy)}</td><td><button data-e="${r.id}">✕</button></td></tr>`
+    :`<tr style="background:#eaf6ee"><td>${dmy(r.date)}</td><td></td><td></td><td>DEPOSIT</td><td>${esc(r.note)}</td><td></td><td>${dmy(r.date)}</td><td></td><td>${r.amount}</td><td></td><td>${r.bal}</td><td></td><td></td><td>${esc(r.createdBy)}</td><td></td></tr>`).join('')||'<tr><td colspan="15">No records</td></tr>';
+}
+$('load').onclick=loadReport;
+$('rb').onclick=async e=>{const id=e.target.dataset.e;if(!id||!confirm('Delete this entry? The amount is added back to the balance.'))return;const r=rows.find(x=>x.id===id);
+  await runTransaction(db,async t=>{const m=doc(db,'meta','balance'),s=await t.get(m);t.set(m,{amount:(s.data()?.amount||0)+r.payment});t.delete(doc(db,'entries',id))});loadReport()};
+$('xl').onclick=async()=>{
+  if(!rows.length)await loadReport();if(!rows.length)return alert('No data in this date range.');
+  const H=['RECEIVED DATE','BRANCH','JOB NO.','CHARGE NAME','IMPORTER NAME','DRAFT DATE','PAYMENT DATE','SIMS-MINES NUMBER','DEPOSITE','PAYMENT','BALANCE','REGISTRATION ?\n(YES-NO)','REG. AMOUNT','ATTACHEMENT 1','ATTACHEMENT 2','CREATED BY'],W=[13,13,9,26,34,11,12,24,11,10,12,14,11,22,26,13],M=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+  const wb=new ExcelJS.Workbook(),g={};rows.forEach(r=>{const k=(r.kind==='e'?r.paymentDate:r.date).slice(0,7);(g[k]=g[k]||[]).push(r)});
+  Object.keys(g).sort().forEach(k=>{const ws=wb.addWorksheet(M[+k.slice(5)-1]+'-'+k.slice(2,4)),h=ws.addRow(H);
+    h.font={bold:true};h.alignment={wrapText:true,vertical:'middle'};h.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFD9E1F2'}};
+    g[k].forEach(r=>{const a1=r.type?`${r.num} ${r.type==='MINES'?'MINES':r.type} COPY.PDF`:'';ws.addRow(r.kind==='e'
+      ?[dmy(r.receivedDate),r.branch,r.num,r.chargeName,r.importer,dmy(r.draftDate),dmy(r.paymentDate),r.number,'',r.payment,r.bal,r.regYes,r.regAmt,a1,`${r.num} PAYMENT RECEIPT.PDF`,r.createdBy]
+      :[dmy(r.date),'','','DEPOSIT',r.note||'','',dmy(r.date),'',r.amount,'',r.bal,'','','','',r.createdBy])});
+    W.forEach((w,i)=>ws.getColumn(i+1).width=w);ws.views=[{state:'frozen',ySplit:1}]});
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([await wb.xlsx.writeBuffer()]));a.download=`SIMS_MINES_${$('from').value}_to_${$('to').value}.xlsx`;a.click()};
+</script></body></html>
